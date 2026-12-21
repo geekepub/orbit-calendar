@@ -1,0 +1,12 @@
+node_modules/
+/main.js
+*.map
+.DS_Store
+*.log
+.env*
+.obsidian/
+.trash/
+data.json
+Calendar.md
+*.ics
+Orbit 测试数据/

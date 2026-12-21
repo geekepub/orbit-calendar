@@ -1,0 +1,10 @@
+{
+  "id": "orbit-calendar",
+  "name": "Orbit Calendar",
+  "version": "0.1.0",
+  "minAppVersion": "1.5.0",
+  "description": "Manage events in day, week, and month views, link notes, and keep your schedule in one Markdown file.",
+  "author": "geekepub",
+  "isDesktopOnly": false,
+  "authorUrl": "https://github.com/geekepub"
+}
