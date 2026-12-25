@@ -1,6 +1,6 @@
 {
   "name": "orbit-calendar",
-  "version": "0.1.0",
+  "version": "0.1.2",
   "private": true,
   "scripts": {
     "build": "esbuild src/main.js --bundle --platform=browser --format=cjs --external:obsidian --target=es2020 --outfile=main.js",

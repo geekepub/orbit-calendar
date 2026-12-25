@@ -10,3 +10,4 @@ data.json
 Calendar.md
 *.ics
 Orbit 测试数据/
+/dist/

@@ -12,9 +12,17 @@ class Picker extends FuzzySuggestModal {
     this.choose = choose
     this.setPlaceholder('搜索笔记名称或路径…')
   }
-  getItems() { return this.app.vault.getMarkdownFiles().filter(f => f.path !== this.plugin.filePath) }
-  getItemText(f) { return f.path.slice(0,-3) }
-  onChooseItem(f) { this.choose(this.getItemText(f)) }
+  getItems() { return this.plugin.noteSuggestions() }
+  getItemText(item) { return item.link }
+  onChooseItem({path,link}) {
+    // A visible suggestion may have changed since the previous keystroke.
+    const file = this.app.vault.getAbstractFileByPath(path)
+    if (path === this.plugin.filePath || file?.extension?.toLowerCase() !== 'md') {
+      new Notice('笔记已移动或删除，请重新选择。')
+      return
+    }
+    this.choose(link)
+  }
 }
 
 class Editor extends Modal {
@@ -42,11 +50,12 @@ class Editor extends Modal {
     const { allDay, start, end, from, to } = fields
     this.fields = fields
     const details = el(form,'div','oc-details')
-    typePicker(details,this.plugin,e)
+    const types = typePicker(details,this.plugin,e.type)
     const linked = el(details,'div','oc-row')
     el(linked,'span','oc-label','关联笔记')
     const list = el(linked,'div','oc-links')
     const renderLinks = () => {
+      linked.classList.toggle('oc-has-links', e.links.length > 0)
       list.replaceChildren()
       for (const link of e.links) {
         const chip = el(list,'div','oc-link')
@@ -56,13 +65,7 @@ class Editor extends Modal {
             new Notice('未找到笔记：'+target)
             return
           }
-          await this.app.workspace.openLinkText(target,this.plugin.filePath,'tab')
-          const unchanged = editing && e.type === original.type && title.value === original.title &&
-            notes.value === original.notes && start.value === original.start && end.value === original.end &&
-            from.value === original.from && to.value === original.to && allDay.checked === original.allDay &&
-            JSON.stringify(e.links) === JSON.stringify(original.links)
-          if (unchanged) this.close()
-          else new Notice('笔记已在新标签页打开，请先保存或取消当前编辑')
+          if (await this.close()) await this.app.workspace.openLinkText(target,this.filePath,'tab')
         },'打开 '+link)
         button(chip,'oc-unlink','',() => { e.links = e.links.filter(x => x !== link); renderLinks() },'取消关联 '+link,'x')
       }
@@ -83,41 +86,58 @@ class Editor extends Modal {
     notes.value = e.notes
     const msg = el(form,'div','oc-error')
     msg.setAttribute('role','alert')
-    const actions = el(form,'div','oc-actions')
-    let pending = false
-    const save = async remove => {
-      if (pending) return
-      pending = true
+    this.saveAndClose = async () => {
+      if (this.saving) return false
+      if (!editing && !title.value.trim() && !notes.value.trim() && !e.links.length && !types.draftName) {
+        super.close()
+        return true
+      }
+      msg.replaceChildren()
       try {
-        if (!remove) {
-          fields.finish()
-          Object.assign(e,{title:title.value.trim(), start:start.value,
-            end:end.value, from:from.value, to:to.value, allDay:allDay.checked, notes:notes.value})
-          validate(e)
+        fields.finish()
+        const newType = types.finish()
+        Object.assign(e,{title:title.value.trim(), type:types.value, start:start.value,
+          end:end.value, from:from.value, to:to.value, allDay:allDay.checked, notes:notes.value})
+        validate(e)
+        const unchanged = editing && ['title','type','start','end','allDay','notes'].every(k=>e[k] === original[k]) &&
+          (e.allDay || (e.from === original.from && e.to === original.to)) &&
+          JSON.stringify(e.links) === JSON.stringify(original.links)
+        if (unchanged) {
+          super.close()
+          return true
         }
         if (this.plugin.filePath !== this.filePath) throw Error('日程文件路径已更改，请重新打开日程后再试。')
-        await this.plugin.commit(e,remove)
+        this.saving = true
+        form.inert = true
+        await this.plugin.commit(e,false,newType)
+      } catch (err) {
+        form.inert = false
+        this.saving = false
+        msg.textContent = err.message+' '
+        button(msg,'oc-discard','放弃更改',()=>super.close())
+        if (!title.value.trim()) title.focus()
+        return false
+      }
+      super.close()
+      this.done?.(e)
+      return true
+    }
+    form.onsubmit = ev => { ev.preventDefault(); this.close() }
+    title.onkeydown = ev => {
+      if (ev.key === 'Enter' && !ev.isComposing) {
+        ev.preventDefault()
         this.close()
-        if (!remove) this.done?.(e)
-      } catch (err) { msg.textContent = err.message }
-      finally { pending = false }
+      }
     }
-    if (editing) {
-      const del = button(actions,'oc-delete','删除',() => {
-        del.hidden = true
-        confirm.hidden = false
-        msg.textContent = '确定删除这条日程？关联的笔记会保留。'
-      })
-      const confirm = button(actions,'mod-warning','确认删除',() => save(true))
-      confirm.hidden = true
-    }
-    el(actions,'div','oc-spacer')
-    button(actions,'','取消',() => this.close())
-    const submit = el(actions,'button','mod-cta','保存')
-    submit.type = 'submit'
-    form.onsubmit = ev => { ev.preventDefault(); save(false) }
     title.focus()
   }
-  onClose() { this.fields?.dispose(); this.contentEl.replaceChildren() }
+  // Obsidian routes backdrop clicks, the close icon and Escape through close().
+  // Wait for the write before letting Modal tear down the user's draft.
+  close() { return this.saveAndClose?.() }
+  onClose() {
+    this.saveAndClose = null
+    this.fields?.dispose()
+    this.contentEl.replaceChildren()
+  }
 }
 module.exports = { Editor }

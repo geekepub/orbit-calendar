@@ -2,6 +2,7 @@
   --oc-red: #ed4246;
   --oc-border: color-mix(in srgb, var(--text-normal) 13%, transparent);
   --oc-wash: color-mix(in srgb, var(--text-normal) 4%, transparent);
+  --oc-weekend:color-mix(in srgb,var(--text-normal) 3.5%,var(--background-primary));
   --oc-soft: color-mix(in srgb, var(--oc-red) 7%, transparent);
   --oc-blue: #087af4;
 }
@@ -9,11 +10,11 @@
 .view-content.oc-root { padding:0; overflow:hidden; container:orbit / inline-size; background:var(--background-primary) }
 .oc-app, .oc-main, .oc-cell { display:flex; flex-direction:column; min-height:0; min-width:0 }
 .oc-app { height:100%; font-size:14px; color:var(--text-normal); font-variant-numeric:tabular-nums; user-select:none }
-.oc-app button, .oc-modal button:is(.oc-pick,.oc-link-text,.oc-unlink,.oc-delete) {
+.oc-app button, .oc-modal button:is(.oc-pick,.oc-link-text,.oc-unlink,.oc-discard) {
   padding:0; background:transparent; color:inherit; box-shadow:none; height:auto; min-width:0;
   border:0; cursor:pointer; font-size:inherit; font-weight:inherit; line-height:1.35; margin:0;
 }
-.oc-app button:is(:hover,:focus-visible) { background-color:var(--oc-wash) }
+.oc-app button:where(:not(.oc-event)):is(:hover,:focus-visible) { background-color:var(--oc-wash) }
 .oc-app button:focus-visible, .oc-modal button:focus-visible { outline:2px solid var(--oc-blue); outline-offset:-2px }
 .oc-app button.oc-icon { width:28px; height:28px; flex-shrink:0 }
 .oc-app .oc-icon svg { width:17px; height:17px; stroke-width:1.8px }
@@ -57,16 +58,20 @@
 .oc-month { flex:1; min-height:0 }
 .oc-cell { border-right:1px solid var(--oc-border); border-bottom:1px solid var(--oc-border); padding:4px; overflow:hidden }
 .oc-cell:nth-child(7n) { border-right:0 }
-.oc-cell:nth-child(7n+6), .oc-cell:nth-child(7n) { background:var(--oc-wash) }
+.oc-main .oc-weekend, .oc-mini > .oc-weekend:not(.oc-today) { background-color:var(--oc-weekend) }
+.oc-mini > span.oc-weekend { border-radius:5px }
+.oc-mini button.oc-weekend:not(.oc-today):hover { background-color:var(--background-modifier-hover) }
 .oc-cell.oc-selected { background:var(--oc-soft) }
+.oc-cell.oc-weekend.oc-selected { background:color-mix(in srgb,var(--oc-red) 5%,var(--oc-weekend)) }
 .oc-day-top { justify-content:space-between; padding:1px 3px 4px; flex-shrink:0 }
 .oc-day-top button.oc-num { width:26px; height:26px; border-radius:50%; font-size:14px; margin-left:auto }
 .oc-day-top button.oc-quick { width:22px; height:22px; opacity:0; color:var(--text-muted) }
 .oc-cell:hover .oc-quick, .oc-day-top button.oc-quick:focus-visible { opacity:1 }
 .oc-mini button.oc-selected, .oc-selected button.oc-num { box-shadow:inset 0 0 0 1px var(--oc-red); color:var(--oc-red) }
 .oc-mini button.oc-today, .oc-today button.oc-num { background:var(--oc-red); color:white; font-weight:600 }
-.oc-items { overflow:auto; scrollbar-width:thin; min-height:0 }
+.oc-items { overflow:auto; min-height:0 }
 .oc-app button.oc-event {
+  touch-action:manipulation;
   width:100%; display:flex; justify-content:flex-start; align-items:center; gap:4px; border-radius:4px;
   text-align:left; font-size:12px; padding:3px 5px; margin-bottom:2px; overflow:hidden; font-weight:500;
   --oc-fill:color-mix(in srgb,var(--oc-type) 15%,var(--background-primary));
@@ -78,7 +83,17 @@
 .oc-pill .oc-time { margin-left:auto; flex:none }
 .oc-pill:not(.oc-allday)::before { content:""; height:7px; width:7px; flex:none; border-radius:50%; background:var(--oc-type) }
 .oc-app button:is(.oc-allday,.oc-agenda,.oc-block) { background:var(--oc-fill); border-left:3px solid var(--oc-type) }
-.oc-app button.oc-event:hover { background:color-mix(in srgb,var(--oc-type) 25%,var(--background-primary)) }
+.oc-app button.oc-event:is(:hover,:active) { box-shadow:none }
+.oc-app button.oc-event[aria-pressed=true] {
+  background:var(--oc-type); color:var(--oc-ink,#fff); box-shadow:none;
+}
+.oc-event[aria-pressed=true] .oc-time { color:inherit }
+.oc-event[aria-pressed=true] .oc-edge::before { background:currentColor }
+.oc-copies { display:flex; gap:2px; min-width:0; container:copies / inline-size }
+.oc-app .oc-copies button.oc-event { flex:1 1 0; min-width:0 }
+@container copies (max-width:220px) {
+  .oc-copies .oc-pill :is(.oc-time,.oc-linked) { display:none }
+}
 .oc-app button:is(.oc-agenda,.oc-block) { display:grid; grid-template-columns:minmax(0,1fr) auto; align-content:start; gap:1px 4px; padding:4px 6px }
 .oc-app button.oc-agenda { margin-bottom:5px; padding:7px; font-size:13px }
 :is(.oc-agenda,.oc-block) .oc-time { grid-column:1 / -1 }
@@ -94,7 +109,7 @@
 .oc-track { position:relative; height:calc(24 * var(--oc-hour)) }
 .oc-scale, .oc-col { position:relative }
 .oc-scale div { position:absolute; right:7px; transform:translateY(-50%) }
-.oc-col { background:repeating-linear-gradient(to bottom,transparent 0 calc(var(--oc-hour) - 1px),var(--oc-border) calc(var(--oc-hour) - 1px) var(--oc-hour)) }
+.oc-col { background-image:repeating-linear-gradient(to bottom,transparent 0 calc(var(--oc-hour) - 1px),var(--oc-border) calc(var(--oc-hour) - 1px) var(--oc-hour)) }
 .oc-col button.oc-block {
   position:absolute; border-bottom:1px solid var(--background-primary); min-height:0;
   container:event-block / size; grid-auto-rows:max-content;
@@ -115,7 +130,7 @@
   font-family:var(--font-interface); font-size:14px; line-height:22px;
 }
 .oc-details .oc-row {
-  display:grid; grid-template-columns:4em minmax(0,1fr); column-gap:16px; align-items:start;
+  display:grid; grid-template-columns:4em minmax(0,1fr); gap:0 16px; align-items:start;
   padding:12px 0; margin:0; color:var(--text-normal); font:inherit;
 }
 .oc-details .oc-label { font:inherit; white-space:nowrap }
@@ -131,17 +146,16 @@
 .oc-details textarea.oc-notes::placeholder {
   font:inherit; letter-spacing:inherit; color:var(--text-faint); opacity:1;
 }
-.oc-actions [hidden] { display:none }
 .oc-links { min-width:0; gap:4px 6px; flex-wrap:wrap }
-.oc-details .oc-row:has(.oc-link) .oc-label { padding-top:2px }
+.oc-details .oc-row.oc-has-links .oc-label { padding-top:2px }
 .oc-link { max-width:100%; gap:4px; padding:4px 7px; border-radius:6px; background:var(--oc-wash) }
 .oc-modal button.oc-link-text { color:var(--oc-blue); font-size:13px }
 .oc-modal .oc-links button.oc-pick { color:var(--oc-blue); font:inherit; text-align:start }
 .oc-modal button.oc-unlink { color:var(--text-muted) }
 .oc-unlink svg { width:14px; height:14px }
 .oc-actions { gap:9px; margin-top:18px }
-.oc-form .oc-actions .mod-cta { background:var(--oc-blue); color:white; min-width:70px }
-.oc-modal button.oc-delete, .oc-error { color:var(--oc-red) }
+.oc-modal button.oc-discard { text-decoration:underline }
+.oc-error { color:var(--oc-red) }
 .oc-error:not(:empty) { margin-top:12px; font-size:13px }
 .oc-status { text-decoration:none; cursor:pointer; color:var(--text-muted) }
 @container orbit (max-width:859px) {
@@ -175,7 +189,7 @@
 /* Timeline mouse interactions */
 .view-content.oc-root { position:relative }
 .oc-col { cursor:crosshair }
-.oc-col button.oc-block, .oc-time-head:has(.oc-col-head + .oc-col-head) .oc-full .oc-event { cursor:grab }
+.oc-col button.oc-block, .oc-week-head .oc-full .oc-event { cursor:grab }
 .oc-col-head { position:relative }
 .oc-block .oc-edge { position:absolute; left:0; right:0; height:min(7px,25%); cursor:ns-resize }
 .oc-block .oc-start { top:0 }
@@ -183,7 +197,7 @@
 .oc-edge::before { content:""; display:block; width:min(30%,24px); height:3px; margin:1px auto; border-radius:3px; background:var(--oc-type); opacity:0 }
 .oc-block:hover .oc-edge::before { opacity:.6 }
 .oc-block .oc-edge:hover::before { opacity:1 }
-.oc-timeline[data-drag] * { cursor:inherit !important }
+.oc-root .oc-app .oc-timeline[data-drag] * { cursor:inherit }
 .oc-timeline[data-drag=create] { cursor:crosshair }
 .oc-timeline[data-drag=move] { cursor:grabbing }
 .oc-timeline:is([data-drag=start],[data-drag=end]) { cursor:ns-resize }
@@ -215,17 +229,19 @@
 .oc-dates .oc-date-label { margin-right:auto; display:flex; align-items:baseline; flex-wrap:wrap; gap:2px 9px }
 .oc-dates .oc-duration { color:var(--text-muted); font-size:12px; white-space:nowrap }
 .oc-dates label.oc-all { cursor:pointer; min-height:47px; justify-content:space-between }
+.oc-switch-track { position:relative; display:flex; flex:none }
 .oc-dates .oc-all input.oc-switch[type=checkbox] {
   appearance:none; width:36px; height:22px; background:color-mix(in srgb,var(--text-normal) 18%,var(--background-primary));
   position:relative; margin:0; border:0; padding:0; border-radius:20px; cursor:pointer; transition:background-color .16s;
 }
 .oc-dates .oc-all input.oc-switch[type=checkbox]:checked { background:#34c759 }
-.oc-dates .oc-all input.oc-switch[type=checkbox]::before { display:none }
-.oc-dates .oc-all input.oc-switch[type=checkbox]::after {
-  content:""; display:block; position:absolute; width:18px; height:18px; left:2px; top:2px; border-radius:50%;
-  background:white; mask:none; box-shadow:0 1px 3px #0003; transform:none; transition:transform .16s;
+.oc-dates .oc-all input.oc-switch[type=checkbox]::before,
+.oc-dates .oc-all input.oc-switch[type=checkbox]::after { display:none }
+.oc-switch-thumb {
+  pointer-events:none; position:absolute; width:18px; height:18px; left:2px; top:2px; border-radius:50%;
+  background:white; box-shadow:0 1px 3px #0003; transition:transform .16s;
 }
-.oc-dates .oc-all input.oc-switch[type=checkbox]:checked::after { transform:translateX(14px) }
+.oc-switch:checked + .oc-switch-thumb { transform:translateX(14px) }
 .oc-modal .oc-dates button, .oc-modal .oc-dates input[type=text] {
   box-shadow:none; background:transparent; border:0; padding:0; margin:0; height:auto; min-width:0;
   font:inherit; color:inherit; line-height:1.4; font-variant-numeric:tabular-nums;
@@ -243,7 +259,7 @@
 .oc-modal .oc-dates .oc-clock-field input.oc-clock-input { width:46px; height:100%; text-align:center; font-size:15px; font-weight:500 }
 .oc-modal .oc-dates .oc-time-arrow { width:18px; height:26px; color:var(--text-muted) }
 .oc-modal .oc-dates svg { width:14px; height:14px; stroke-width:2 }
-.oc-modal .oc-dates button.oc-date-field[aria-expanded=true], .oc-dates .oc-clock-field:focus-within, .oc-dates .oc-clock-field:has([aria-expanded=true]) {
+.oc-modal .oc-dates button.oc-date-field[aria-expanded=true], .oc-dates .oc-clock-field:focus-within, .oc-dates .oc-clock-field.oc-expanded {
   background:var(--oc-tint); color:var(--oc-blue); box-shadow:0 0 0 1px color-mix(in srgb,var(--oc-blue) 46%,transparent);
 }
 .oc-modal .oc-dates button.oc-date-field:focus-visible { outline:none }
@@ -264,7 +280,7 @@
 .oc-modal .oc-dates .oc-picker-grid .oc-other { color:var(--text-faint) }
 .oc-modal .oc-dates .oc-picker-grid .oc-is-today { color:var(--oc-red); font-weight:600 }
 .oc-modal .oc-dates .oc-picker-grid button[aria-pressed=true] { color:white; background:var(--oc-blue); font-weight:600 }
-.oc-dates .oc-time-pop { padding:5px; width:128px; max-height:min(221px,48vh); overflow:auto; overscroll-behavior:contain; scrollbar-width:thin }
+.oc-dates .oc-time-pop { padding:5px; width:128px; max-height:min(221px,48vh); overflow:auto; overscroll-behavior:contain }
 .oc-dates .oc-time-pop[aria-label="结束时间"] { width:202px }
 .oc-modal .oc-dates .oc-time-pop button { width:100%; height:30px; padding:0 9px; justify-content:flex-start; gap:10px; font-size:13px }
 .oc-modal .oc-dates .oc-time-pop button[aria-selected=true] { color:var(--oc-blue); background:var(--oc-tint); font-weight:600 }
@@ -273,7 +289,7 @@
 @media (max-width:480px) {
   .modal.oc-modal { padding:18px 14px }
   .oc-modal .oc-dates, .oc-form .oc-details { padding:0 9px; font-size:13px }
-  .oc-details .oc-row { column-gap:10px }
+  .oc-details .oc-row { gap:0 10px }
   .oc-dates .oc-date-row { gap:4px }
   .oc-dates .oc-date-label { flex-direction:column }
   .oc-dates .oc-duration { font-size:10px; white-space:normal }
@@ -287,7 +303,7 @@
 /* Event types */
 .oc-details .oc-type-row { align-items:center; padding:9px 0 }
 .oc-types { display:flex; flex-wrap:wrap; gap:4px; min-width:0 }
-.oc-modal .oc-types button.oc-type-choice {
+.oc-modal .oc-types button:is(.oc-type-choice,.oc-type-custom) {
   display:flex; align-items:center; justify-content:flex-start; gap:5px; min-width:0; max-width:100%;
   height:auto; margin:0; padding:5px 7px; font:inherit; font-size:13px; line-height:18px;
   color:var(--text-normal); border:0; border-radius:7px; box-shadow:none;
@@ -297,13 +313,107 @@
   content:""; flex:none; width:10px; height:10px; background:var(--oc-type);
   border-radius:50%; box-shadow:inset 0 0 0 1px #0001;
 }
-.oc-modal .oc-types button.oc-type-choice:hover { background:var(--oc-wash) }
-.oc-modal .oc-types button.oc-type-choice[aria-pressed=true] {
+.oc-modal .oc-types button.oc-type-custom { --oc-type:var(--oc-blue); color:var(--oc-blue) }
+.oc-modal .oc-types > button:hover { background:var(--oc-wash) }
+.oc-modal .oc-types > button[aria-pressed=true] {
   background:color-mix(in srgb,var(--oc-type) 14%,transparent);
   box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--oc-type) 45%,transparent);
   font-weight:600;
 }
 .oc-modal .oc-types .oc-type-choice[aria-pressed=true]::before { box-shadow:0 0 0 2px var(--oc-type); border:2px solid var(--background-primary) }
+.oc-type-row:has(.oc-type-entry:not([hidden])) > .oc-label { align-self:start; padding-top:3px }
+.oc-type-entry { flex:1 0 100%; min-width:0; margin-top:4px }
+.oc-type-header { display:flex; align-items:center; position:relative; gap:6px; margin-bottom:6px }
+.oc-type-header::before {
+  content:""; position:absolute; left:10px; width:12px; height:12px; border-radius:50%;
+  background:var(--oc-preview); box-shadow:inset 0 0 0 1px var(--oc-border); pointer-events:none;
+}
+.oc-type-header input.oc-type-input { flex:1; min-width:0; height:32px; padding-left:30px; font-size:13px }
+.oc-color-grid { display:grid; grid-template-columns:repeat(9,minmax(0,1fr)) }
+.oc-color-option { display:grid; place-items:center; position:relative; height:32px; cursor:pointer }
+.oc-color-option input[type=radio] { position:absolute; width:100%; height:100%; margin:0; opacity:0; cursor:pointer }
+.oc-color-dot {
+  display:grid; place-items:center; width:15px; height:15px; border-radius:50%; background:var(--oc-swatch);
+  box-shadow:inset 0 0 0 1px #0001; pointer-events:none;
+}
+.oc-color-option:hover .oc-color-dot { filter:brightness(1.08) }
+.oc-color-option input:checked + .oc-color-dot::after {
+  content:""; width:3px; height:6px; transform:translateY(-.5px) rotate(45deg);
+  border:solid white; border-width:0 1.5px 1.5px 0; box-sizing:content-box;
+}
+.oc-color-option input:focus-visible + .oc-color-dot { outline:2px solid var(--text-normal); outline-offset:2px }
+.oc-modal button.oc-more-colors {
+  display:flex; align-items:center; gap:8px; height:30px; padding:0 8px; margin:2px 0 0;
+  background:none; color:var(--oc-blue); font-size:13px; border:0; box-shadow:none; cursor:pointer;
+}
+.oc-modal button.oc-more-colors:hover { background:var(--oc-wash) }
+.oc-more-colors::before {
+  content:""; width:12px; height:12px; border-radius:50%;
+  background:conic-gradient(#ff5151,#ffd31f,#39ce63,#00d4da,#5165ff,#f75ebe,#ff5151);
+}
+.oc-more-colors.oc-has-custom::before { background:var(--oc-preview); box-shadow:inset 0 0 0 1px var(--oc-border) }
+.oc-more-colors::after {
+  content:""; width:5px; height:5px; transform:rotate(45deg); border:solid currentColor; border-width:1.5px 1.5px 0 0;
+}
+
+/* More colors */
+.modal.oc-color-modal { width:min(370px,95vw); padding:20px }
+.oc-color-modes { display:flex; padding:3px; background:var(--background-modifier-hover); border-radius:9px; margin-bottom:16px }
+.oc-color-modal .oc-color-modes button {
+  flex:1; height:27px; background:none; border:none; box-shadow:none; font-size:13px;
+  cursor:pointer; color:var(--text-muted); border-radius:7px;
+}
+.oc-color-modal .oc-color-modes button[aria-pressed=true] {
+  color:var(--text-normal); background:var(--background-primary); font-weight:600; box-shadow:0 1px 3px #0002;
+}
+.oc-color-panel:not([hidden]) { display:flex; flex-direction:column; justify-content:center; aspect-ratio:4/3; gap:12px }
+.oc-color-matrix { flex:1; display:grid; grid-template-columns:repeat(12,1fr); border-radius:10px; overflow:hidden }
+.oc-color-modal .oc-color-matrix button.oc-color-cell {
+  width:100%; height:100%; min-height:0; min-width:0; padding:0; margin:0; border:0; border-radius:0;
+  background:var(--oc-cell); box-shadow:inset 0 0 0 .5px #0001; cursor:pointer;
+}
+.oc-color-modal .oc-color-matrix button.oc-color-cell:is(:hover,:focus-visible,[aria-pressed=true]) {
+  box-shadow:inset 0 0 0 1px #0004,inset 0 0 0 3px white,inset 0 0 0 4px #0003;
+}
+.oc-spectrum {
+  flex:1; min-height:100px; position:relative; border-radius:10px; cursor:crosshair; touch-action:none;
+  --oc-gray:rgb(50% 50% 50% / calc(100% - var(--oc-sat)));
+  background:linear-gradient(white,transparent 50%,black),linear-gradient(var(--oc-gray),var(--oc-gray)),
+    linear-gradient(to right,red,yellow,lime,cyan,blue,magenta,red);
+  box-shadow:inset 0 0 0 1px var(--oc-border);
+}
+.oc-spectrum::after {
+  content:""; position:absolute; left:var(--oc-x); top:var(--oc-y); transform:translate(-50%,-50%);
+  width:18px; height:18px; border:2px solid white; border-radius:50%; box-shadow:0 1px 5px #0007;
+  background:var(--oc-preview); pointer-events:none;
+}
+.oc-color-modal .oc-color-range { display:grid; gap:5px; font-size:13px; color:var(--text-muted) }
+.oc-color-range input[type=range] {
+  appearance:none; width:100%; min-width:0; height:24px; margin:0; padding:0; border:0; cursor:pointer;
+  background:none; box-shadow:none; --oc-track:linear-gradient(to right,red,yellow,lime,cyan,blue,magenta,red);
+}
+.oc-color-range.oc-saturation input {
+  --oc-track:linear-gradient(to right,hsl(var(--oc-hue) 0% var(--oc-light)),hsl(var(--oc-hue) 100% var(--oc-light)));
+}
+.oc-color-range.oc-lightness input {
+  --oc-track:linear-gradient(to right,black,hsl(var(--oc-hue) var(--oc-sat) 50%),white);
+}
+.oc-color-range input[type=range]::-webkit-slider-runnable-track {
+  height:12px; border-radius:8px; background:var(--oc-track); box-shadow:inset 0 0 0 1px var(--oc-border);
+}
+.oc-color-range input[type=range]::-webkit-slider-thumb {
+  appearance:none; margin-top:-5px; width:22px; height:22px; border-radius:50%; border:3px solid white;
+  background:var(--oc-preview); box-shadow:0 1px 4px #0005,0 0 0 1px #0002;
+}
+.oc-color-modal .oc-actions { padding-top:16px; border-top:1px solid var(--oc-border) }
+.oc-color-modal button.oc-color-reset {
+  display:flex; align-items:center; gap:8px; background:none; padding:0; box-shadow:none; border:none;
+  color:var(--text-muted); cursor:pointer; font-size:12px;
+}
+.oc-color-reset::before {
+  content:""; width:42px; height:30px; border-radius:8px; box-shadow:inset 0 0 0 1px var(--oc-border);
+  background:linear-gradient(110deg,var(--oc-original) 45%,var(--oc-preview) 46%);
+}
 
 /* Sidebar type list. Keep the native control for keyboard and accessibility.
    Draw the visible box independently of the vault theme's task checkboxes. */
@@ -316,7 +426,7 @@
 .oc-filter-row:hover { background:var(--oc-wash) }
 .oc-filter-label { flex:1; min-width:0; gap:9px; min-height:29px; position:relative; cursor:pointer }
 .oc-filter-name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; cursor:grab; touch-action:none }
-.oc-sorting, .oc-sorting * { cursor:grabbing !important }
+.oc-root .oc-app .oc-filters.oc-sorting, .oc-root .oc-app .oc-filters.oc-sorting * { cursor:grabbing }
 .oc-sorting .oc-filter-row.oc-lifted {
   position:relative; z-index:1; background:var(--background-primary);
   box-shadow:0 2px 9px #0002,0 0 0 1px var(--oc-border);

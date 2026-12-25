@@ -1,4 +1,4 @@
-const { ItemView, setIcon, Notice } = require('obsidian')
+const { ItemView, Scope, setIcon, Notice } = require('obsidian')
 const { editTypeName, typeMenu } = require('./types')
 const { displayPath } = require('./storage')
 const { Editor } = require('./editor')
@@ -11,9 +11,33 @@ const TYPE = 'orbit-calendar'
 const weekdays = [...'一二三四五六日']
 const short = d => (date(d).getMonth()+1)+'月'+date(d).getDate()+'日'
 const weekday = d => '周'+weekdays[(date(d).getDay()+6)%7]
-const dayClass = (day,active,now) => (day === active ? ' oc-selected' : '')+(day === now ? ' oc-today' : '')
+const weekendClass = day => [0,6].includes(date(day).getDay()) ? ' oc-weekend' : ''
+const dayClass = (day,active,now) => weekendClass(day)+(day === active ? ' oc-selected' : '')+(day === now ? ' oc-today' : '')
 const timeText = e => e.allDay ? '全天' : e.from+' – '+e.to
 const HOUR = 64
+const shortcutEvents = ['keydown','beforeinput','copy','paste']
+const shortcuts = [
+  [['Mod'],'d','duplicate'], [['Mod'],'c','copy'], [['Mod'],'v','paste'],
+  [['Mod'],'z','undo'], [['Mod','Shift'],'z','redo'], [['Ctrl'],'y','redo'],
+  [['Ctrl'],'Insert','copy'], [['Shift'],'Insert','paste']
+]
+
+function applyTypeColor(element,color) {
+  element.style.setProperty('--oc-type',color)
+  const [r,g,b] = color.slice(1).match(/../g).map(v=>parseInt(v,16))
+  if (0.299*r + 0.587*g + 0.114*b > 185) element.style.setProperty('--oc-ink','#263145')
+}
+
+// Keep copies beside one another without grouping unrelated events at the same time.
+function eventGroups(events) {
+  const groups = new Map()
+  for (const e of events) {
+    const key = JSON.stringify([e.title,e.start,e.end,e.allDay,e.from,e.to,e.type,e.links,e.notes])
+    if (!groups.has(key)) groups.set(key,[])
+    groups.get(key).push(e)
+  }
+  return [...groups.values()]
+}
 
 class CalendarView extends ItemView {
   constructor(leaf,plugin) {
@@ -22,6 +46,13 @@ class CalendarView extends ItemView {
     this.day = today()
     this.mode = plugin.config.initialView
     this.hiddenTypes = new Set()
+    // Obsidian can resolve a shortcut before a document keydown handler runs.
+    if (Scope) {
+      this.scope = new Scope(this.app.scope)
+      for (const [mods,key,action] of shortcuts) {
+        this.scope.register(mods,key,ev=>this.handleShortcut(ev,action))
+      }
+    }
   }
   getViewType() { return TYPE }
   getDisplayText() { return 'Orbit Calendar' }
@@ -29,6 +60,9 @@ class CalendarView extends ItemView {
   async onOpen() {
     this.root = this.contentEl
     this.root.classList.add('oc-root')
+    const doc = this.root.ownerDocument
+    this.onShortcut = ev => this.handleShortcut(ev)
+    for (const name of shortcutEvents) doc.addEventListener(name,this.onShortcut,true)
     this.plugin.views.add(this)
     this.render()
     this.timer = setInterval(() => {
@@ -39,6 +73,8 @@ class CalendarView extends ItemView {
   async onClose() {
     this.closeTypeMenu?.()
     this.cancelDrag?.()
+    this.copiedEvent = null
+    for (const name of shortcutEvents) this.root.ownerDocument.removeEventListener(name,this.onShortcut,true)
     this.plugin.views.delete(this)
     clearInterval(this.timer)
     this.root.replaceChildren()
@@ -99,9 +135,7 @@ class CalendarView extends ItemView {
       box.type = 'checkbox'
       box.value = name
       box.checked = !this.hiddenTypes.has(name)
-      row.style.setProperty('--oc-type',color)
-      const [r,g,b] = color.slice(1).match(/../g).map(v=>parseInt(v,16))
-      if (0.299*r + 0.587*g + 0.114*b > 185) row.style.setProperty('--oc-ink','#263145')
+      applyTypeColor(row,color)
       const mark = el(label,'span','oc-filter-mark')
       mark.setAttribute('aria-hidden','true')
       setIcon(mark,'check')
@@ -219,7 +253,7 @@ class CalendarView extends ItemView {
       button(top,'oc-icon','',() => this.change(shift(this.day,0,n)),n<0?'上个月':'下个月',n<0?'chevron-left':'chevron-right')
     }
     const mini = el(side,'div','oc-mini')
-    for (const w of weekdays) el(mini,'span','',w)
+    weekdays.forEach((w,i)=>el(mini,'span',i >= 5 ? 'oc-weekend' : '',w))
     for (const d of grid(this.day)) {
       const cls = 'oc-mini-day'+dayClass(d,this.day,this.now)+(d.slice(0,7)!==this.day.slice(0,7)?' oc-muted':'')
       const b = button(mini,cls,date(d).getDate(),() => this.change(d),d)
@@ -235,16 +269,117 @@ class CalendarView extends ItemView {
       const hidden = this.plugin.events.some(e=>onDay(e,this.day))
       el(side,'div','oc-empty',hidden ? '当天没有符合筛选的日程' : '当天暂无日程')
     }
-    for (const e of list) this.eventButton(side,e,this.day,'agenda')
+    this.eventRows(side,list,this.day,'agenda')
+  }
+  eventRows(parent,events,d,kind,blocks) {
+    for (const group of eventGroups(events)) {
+      const row = group.length > 1 ? el(parent,'div','oc-copies') : parent
+      for (const e of group) {
+        const b = this.eventButton(row,e,d,kind)
+        blocks?.set(b,e)
+      }
+    }
+  }
+  selectEvent(b) {
+    b.focus({preventScroll:true})
+    for (const item of this.root.querySelectorAll('.oc-event[data-offset="'+b.dataset.offset+'"]')) {
+      item.setAttribute('aria-pressed','true')
+    }
+  }
+  handleShortcut(ev,action) {
+    if (!this.root || ev.defaultPrevented || ev.isComposing || ev.altKey || this.cancelDrag || this.closeTypeMenu) return
+    if (ev.type === 'keydown' && !ev.ctrlKey && !ev.metaKey && !(ev.shiftKey && ev.key === 'Insert')) return
+    const doc = this.root.ownerDocument
+    const target = ev.target || doc.activeElement
+    // Saving and undoing replace the buttons, temporarily moving focus to the body.
+    if (target === doc.body || target === doc) {
+      if (this.app.workspace.getActiveViewOfType(CalendarView) !== this || doc.querySelector('.modal-container,.oc-modal')) return
+    } else if (!this.root.contains(target) || target.isContentEditable || target.closest('input,textarea,select,[role=textbox]')) return
+    if (!action && ev.type === 'keydown') {
+      const key = ev.key === 'Insert' ? ev.key : ev.key.toLowerCase()
+      const binding = shortcuts.find(([mods,k])=>k === key &&
+        mods.includes('Shift') === ev.shiftKey &&
+        (mods.includes('Mod') ? ev.metaKey || ev.ctrlKey : !ev.metaKey && mods.includes('Ctrl') === ev.ctrlKey))
+      if (!binding) return
+      action = binding[2]
+    } else if (ev.type === 'beforeinput') {
+      if (ev.inputType === 'historyUndo') action = 'undo'
+      else if (ev.inputType === 'historyRedo') action = 'redo'
+      else return
+    } else if (!action) action = ev.type
+    const selected = this.root.querySelector('.oc-event[aria-pressed=true]:focus') ||
+      this.root.querySelector('.oc-event[aria-pressed=true]')
+    if ((action === 'copy' || action === 'duplicate') && !selected) return
+    if (action === 'paste' && !this.copiedEvent) return
+    ev.preventDefault()
+    ev.stopPropagation()
+    if (ev.repeat) return false
+    if (action === 'copy' || action === 'duplicate') {
+      const e = this.visibleEvents.find(item=>item.offset === Number(selected.dataset.offset))
+      if (!e) return
+      // Never copy the source offset, duplicate count or export identity.
+      const {title,start,end,from,to,allDay,type,links,notes} = e
+      const copy = {title,start,end,from,to,allDay,type,links:[...links],notes}
+      if (action === 'duplicate') this.pasteEvent(copy,selected.dataset.date,selected)
+      else {
+        this.copiedEvent = copy
+        this.copyDay = selected.dataset.date
+      }
+    } else if (action === 'paste') {
+      this.pasteEvent(this.copiedEvent,this.copyDay,selected)
+    } else this.restoreEvent(action === 'redo')
+    return false
+  }
+  async restoreEvent(redo) {
+    const label = redo ? '重做' : '撤销'
+    try {
+      const restored = await this.plugin.history.restore(this.plugin,redo)
+      if (!restored) new Notice('没有可'+label+'的日程操作')
+    } catch (err) { new Notice(label+'失败。'+err.message) }
+  }
+  async pasteEvent(event,day,selected) {
+    if (this.pasting) return
+    this.pasting = true
+    try {
+      const kind = selected?.classList.contains('oc-agenda') ? 'agenda' :
+        this.mode === '月' || event.allDay ? 'pill' : 'block'
+      const copy = await this.plugin.commit(event,false)
+      if (!copy || !this.plugin.views.has(this)) return
+      const target = this.root.querySelector('.oc-'+kind+'[data-offset="'+copy.offset+'"][data-date="'+day+'"]')
+      if (target) {
+        this.selectEvent(target)
+        target.scrollIntoView?.({block:'nearest',inline:'nearest'})
+      } else new Notice('日程已粘贴到 '+copy.start)
+    } catch (err) { new Notice('粘贴日程失败。'+err.message) }
+    finally { this.pasting = false }
   }
   eventButton(parent,e,d,kind) {
     const tip = [e.title, e.start+(e.start !== e.end ? ' 至 '+e.end : ''),timeText(e),e.type || this.plugin.config.defaultType,...e.links].filter(Boolean).join('\n')
     const b = button(parent,'oc-event oc-'+kind+(e.allDay?' oc-allday':''),'',ev => {
       ev.stopPropagation()
-      this.edit(e)
+      this.selectEvent(b)
     },tip)
-    b.style.setProperty('--oc-type',this.plugin.typeColor(e.type))
-    b.ondblclick = ev => ev.stopPropagation()
+    b.dataset.offset = e.offset
+    b.dataset.date = d
+    b.setAttribute('aria-pressed','false')
+    applyTypeColor(b,this.plugin.typeColor(e.type))
+    b.onblur = () => {
+      for (const item of this.root.querySelectorAll('.oc-event[aria-pressed=true]')) item.setAttribute('aria-pressed','false')
+    }
+    b.ondblclick = ev => { ev.stopPropagation(); this.edit(e) }
+    b.onkeydown = ev => {
+      if (ev.isComposing || ev.metaKey || ev.ctrlKey || ev.altKey || ev.shiftKey || this.cancelDrag) return
+      const remove = ev.key === 'Delete' || ev.key === 'Backspace'
+      if (remove && b.getAttribute('aria-pressed') !== 'true') return
+      if (!remove && ev.key !== 'Enter' && ev.key !== 'Escape') return
+      ev.preventDefault()
+      ev.stopPropagation()
+      if (ev.repeat) return
+      if (ev.key === 'Escape') b.blur()
+      else if (remove) {
+        this.plugin.commit(e,true).catch(err=>new Notice('删除日程失败。'+err.message))
+      } else this.edit(e)
+    }
     el(b,'span','oc-event-name',e.title)
     if (e.links.length) setIcon(el(b,'span','oc-linked'),'link-2')
     if (kind === 'agenda' || kind === 'block' || (kind === 'pill' && !e.allDay)) {
@@ -254,7 +389,7 @@ class CalendarView extends ItemView {
   }
   renderMonth(main) {
     const labels = el(main,'div','oc-weekdays')
-    for (const w of weekdays) el(labels,'div','','周'+w)
+    weekdays.forEach((w,i)=>el(labels,'div',i >= 5 ? 'oc-weekend' : '','周'+w))
     const days = grid(this.day)
     const month = el(main,'div','oc-month')
     month.style.gridTemplateRows = 'repeat('+days.length/7+',minmax(84px,1fr))'
@@ -269,9 +404,10 @@ class CalendarView extends ItemView {
         month.querySelector('.oc-selected')?.classList.remove('oc-selected')
         cell.classList.add('oc-selected')
         const side = this.root.querySelector('.oc-side')
+        const sideTop = side.scrollTop
         side.replaceChildren()
         this.renderSide(side)
-    side.scrollTop = sideTop || 0
+        side.scrollTop = sideTop
         if (muted) this.change(d)
         else this.app.workspace.requestSaveLayout()
       }
@@ -280,7 +416,7 @@ class CalendarView extends ItemView {
       button(row,'oc-icon oc-quick','',ev => { ev.stopPropagation(); this.edit(blank(d)) },d+' 新建日程','plus')
       button(row,'oc-num',date(d).getDate(),ev => { ev.stopPropagation(); this.change(d,'日') },'查看 '+d)
       const events = el(cell,'div','oc-items')
-      for (const e of this.events(d)) this.eventButton(events,e,d,'pill')
+      this.eventRows(events,this.events(d),d,'pill')
     }
   }
   renderTime(main) {
@@ -291,6 +427,7 @@ class CalendarView extends ItemView {
     holder.style.setProperty('--oc-days',days.length)
     holder.style.setProperty('--oc-hour',HOUR+'px')
     const header = el(holder,'div','oc-time-row oc-time-head')
+    header.classList.toggle('oc-week-head',days.length > 1)
     el(header,'div','oc-gutter','全天')
     this.scroll = holder
     const track = el(holder,'div','oc-time-row oc-track')
@@ -304,14 +441,15 @@ class CalendarView extends ItemView {
       const head = el(header,'div','oc-col-head'+dayClass(d,this.day,this.now))
       button(head,'oc-date-btn',weekday(d)+' '+short(d),() => this.change(d,'日'))
       const full = el(head,'div','oc-full')
-      for (const e of events.filter(x => x.allDay)) blocks.set(this.eventButton(full,e,d,'pill'),e)
+      this.eventRows(full,events.filter(x => x.allDay),d,'pill',blocks)
       full.ondblclick = () => this.edit({...blank(d),allDay:true,end:d})
-      const col = el(track,'div','oc-col')
+      const col = el(track,'div','oc-col'+weekendClass(d))
       col.ondblclick = ev => {
         const minute = Math.max(0,Math.min(1410,Math.floor((ev.clientY-col.getBoundingClientRect().top)*2/HOUR)*30))
         this.edit(blank(d,minute))
       }
-      for (const s of layout(events.filter(x => !x.allDay),d)) {
+      const timed = eventGroups(events.filter(x => !x.allDay)).flat()
+      for (const s of layout(timed,d)) {
         const b = this.eventButton(col,s.e,d,'block')
         blocks.set(b,s.e)
         if (s.e.start === d) el(b,'span','oc-edge oc-start').dataset.edge = 'start'

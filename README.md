@@ -8,17 +8,34 @@ The interface and the field labels in the Markdown file are in **Simplified Chin
 
 ## Try it in a test vault
 
-1. Build the plugin with the commands below, or download the three files from a [GitHub release](https://github.com/geekepub/orbit-calendar/releases) when available.
+1. Build the plugin with the commands below, or download the three files from a [GitHub release](https://github.com/geekepub/orbit-calendar/releases).
 2. Put `main.js`, `manifest.json`, and `styles.css` together in `.obsidian/plugins/orbit-calendar/` inside your test vault. Reload Obsidian and enable Orbit Calendar under **Settings → Community plugins**.
 3. If you already use `Calendar.md` for another purpose, choose a different filename or folder in **Settings → Orbit Calendar** before creating an event.
-4. Open the calendar from the ribbon or run **Orbit Calendar: 打开日历**. Double-click an empty date in the month view. Enter a title, choose **选择笔记** to link an existing note, then select **保存** to save.
+4. Open the calendar from the ribbon or run **Orbit Calendar: 打开日历**. Double-click an empty date in the month view. Enter a title, choose **选择笔记** to link an existing note, then click outside the editor to save.
 5. Run **Orbit Calendar: 打开日程文件** to see the event in Markdown.
 
 ## Work with your schedule
 
 - Drag across time slots in the day or week view to create an event. Drag the body to move it or an edge to change its duration. Release to save, or press Escape while dragging to cancel.
+- Click outside the editor, close it, press Escape, or press Enter in the title field to save automatically. Empty drafts are skipped. If saving fails, the editor keeps your input so you can try again.
+- Click an event to select it. Its background matches the type stripe. Double-click or press Enter to edit, or press Escape to clear the selection. A light tint marks weekends.
+- In the editor, choose **＋ 自定义** to name a type. Pick a swatch or open **自定义颜色** for a grid, spectrum, and sliders. The type is added when you save the event.
 - Filter by event type in the sidebar. To change a color or rename a type, right-click its name.
 - Use the plugin settings to move or rename the schedule file and select your default view.
+
+### Event shortcuts
+
+Select an event and press **⌘D** on macOS or **Ctrl+D** on Windows to duplicate it in the same time slot. The selected copy appears beside the original and keeps its type, notes, and links. You can move or edit it independently.
+
+| Action | macOS | Windows |
+| --- | --- | --- |
+| Delete selected event | Delete (⌫) | Delete or Backspace |
+| Copy | ⌘C | Ctrl+C or Ctrl+Insert |
+| Paste | ⌘V | Ctrl+V or Shift+Insert |
+| Undo | ⌘Z | Ctrl+Z |
+| Redo | ⇧⌘Z | Ctrl+Y or Ctrl+Shift+Z |
+
+Event copies stay in the current calendar tab. The plugin keeps up to 30 event changes in memory per session. Moving or renaming the schedule file, or renaming or deleting a type, clears the history. Text fields keep their usual shortcuts.
 
 ### Edit the Markdown file
 
@@ -37,7 +54,7 @@ Times use the local 24-hour clock. For an all-day event, use dates without times
 
 ## Privacy and export
 
-Orbit Calendar works locally without an account or network connection. Run **导出全部日程为 iCalendar (.ics)** to save a snapshot beside the Markdown file. The export includes hidden events, remarks, and linked note names. Review it before sharing. Later edits require a new export.
+Orbit Calendar works locally without an account or network connection. The note picker caches Markdown paths in memory for search. It does not read note contents to build that list. The folder picker lists folders, filtering the full file list on older versions of Obsidian. Run **导出全部日程为 iCalendar (.ics)** to save a snapshot beside the Markdown file. The export includes hidden events, remarks, and linked note names. Review it before sharing. Later edits require a new export.
 
 ## Build and test
 
@@ -50,6 +67,10 @@ npm test
 ```
 
 The build generates `main.js`. Tests use an in-memory vault and a simulated Obsidian API.
+
+## Release process
+
+Update the version in `manifest.json`, `package.json`, and `package-lock.json` together with `RELEASE_NOTES.md`. Pushing a new numeric tag such as `0.1.2` triggers [the release workflow](.github/workflows/release.yml). It checks the version, builds and tests the plugin, generates GitHub provenance attestations for all three assets, and prepares a draft release. You can also run the workflow manually on main to prepare a draft for the manifest version. Review the draft and publish it on GitHub.
 
 ## License
 
