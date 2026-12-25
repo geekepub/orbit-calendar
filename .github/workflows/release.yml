@@ -1,4 +1,4 @@
-name: Prepare Obsidian release
+name: Release Orbit Calendar
 
 on:
   workflow_dispatch:
@@ -10,7 +10,7 @@ permissions: {}
 
 jobs:
   release:
-    if: github.event.created || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+    if: (github.event_name == 'push' && github.event.created) || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -36,6 +36,7 @@ jobs:
           for (const file of ['package.json', 'package-lock.json']) {
             assert.equal(require('./' + file).version, tag, file + ' must match the tag')
           }
+          assert.equal(require('./package-lock.json').packages[''].version, tag, 'Lockfile root version must match the tag')
           JS
       - name: Build and test
         run: |
@@ -52,11 +53,15 @@ jobs:
             manifest.json
             styles.css
 
-      - name: Create draft with verified assets
+      - name: Publish tagged release or prepare manual draft
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           version=$(node -p "require('./manifest.json').version")
-          gh release create "$version" --target "$GITHUB_SHA" --draft \
+          options=(--target "$GITHUB_SHA" --draft)
+          if [[ "$GITHUB_EVENT_NAME" == "push" ]]; then
+            options=(--verify-tag --latest)
+          fi
+          gh release create "$version" "${options[@]}" \
             --title "Orbit Calendar $version" --notes-file RELEASE_NOTES.md \
             main.js manifest.json styles.css

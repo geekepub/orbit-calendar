@@ -70,7 +70,14 @@ The build generates `main.js`. Tests use an in-memory vault and a simulated Obsi
 
 ## Release process
 
-Update the version in `manifest.json`, `package.json`, and `package-lock.json` together with `RELEASE_NOTES.md`. Pushing a new numeric tag such as `0.1.2` triggers [the release workflow](.github/workflows/release.yml). It checks the version, builds and tests the plugin, generates GitHub provenance attestations for all three assets, and prepares a draft release. You can also run the workflow manually on main to prepare a draft for the manifest version. Review the draft and publish it on GitHub.
+On `main`, update the version in `manifest.json`, `package.json`, and `package-lock.json` and write bilingual release notes in `RELEASE_NOTES.md`. Commit the changes, then push the commit and a new `X.Y.Z` tag together. Omit the `v` prefix.
+
+```sh
+version=$(node -p "require('./manifest.json').version")
+git tag "$version" && git push --atomic origin main "refs/tags/$version"
+```
+
+The [release workflow](.github/workflows/release.yml) checks the version, builds and tests the plugin, and attests `main.js`, `manifest.json`, and `styles.css`. After all checks pass, it publishes a stable GitHub Release with those files and marks it as Latest. Pushing only `main` skips the release. A manual run on `main` creates a draft only.
 
 ## License
 

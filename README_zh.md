@@ -119,7 +119,14 @@ npm test
 
 ## 版本发布
 
-同步更新 `manifest.json`、`package.json`、`package-lock.json` 中的版本号及 `RELEASE_NOTES.md` 中的双语说明。推送形如 `0.1.2` 的新版本标签后，[发布工作流](.github/workflows/release.yml) 会核对版本号，构建并测试插件，为三个安装文件生成 GitHub 来源证明，并创建发布草稿。也可在 main 分支手动运行该工作流，按插件清单中的版本号创建草稿。检查草稿后在 GitHub 上发布。
+在 `main` 分支同步更新 `manifest.json`、`package.json` 和 `package-lock.json` 的版本号，并在 `RELEASE_NOTES.md` 中写好双语发布说明。提交修改后，用以下命令一起推送代码和新的 `X.Y.Z` 版本标签，标签不加 `v` 前缀。
+
+```sh
+version=$(node -p "require('./manifest.json').version")
+git tag "$version" && git push --atomic origin main "refs/tags/$version"
+```
+
+[发布工作流](.github/workflows/release.yml) 会核对版本号、构建并测试插件，为 `main.js`、`manifest.json` 和 `styles.css` 生成来源证明。全部通过后，工作流会自动发布包含这三个文件的 GitHub 正式版，并标记为最新版。只推送 `main` 不会发版。在 `main` 上手动运行工作流只会创建草稿。
 
 ## 许可证
 
