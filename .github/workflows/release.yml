@@ -31,7 +31,7 @@ jobs:
           node <<'JS'
           const assert = require('node:assert/strict')
           const tag = require('./manifest.json').version
-          assert.match(tag, /^d+.d+.d+$/)
+          assert.match(tag, /^[0-9]+[.][0-9]+[.][0-9]+$/)
           if (process.env.GITHUB_REF_TYPE === 'tag') assert.equal(tag, process.env.GITHUB_REF_NAME)
           for (const file of ['package.json', 'package-lock.json']) {
             assert.equal(require('./' + file).version, tag, file + ' must match the tag')
