@@ -19,7 +19,9 @@ function dateTimeFields(form,event,modal) {
   const panel = el(form,'div','oc-dates')
   const toggle = el(panel,'label','oc-date-row oc-all')
   el(toggle,'span','','全天')
-  const allDay = el(toggle,'input','oc-switch')
+  const track = el(toggle,'span','oc-switch-track')
+  const allDay = el(track,'input','oc-switch')
+  el(track,'span','oc-switch-thumb').setAttribute('aria-hidden','true')
   allDay.type = 'checkbox'
   allDay.setAttribute('aria-label','全天')
   allDay.checked = event.allDay
@@ -69,6 +71,7 @@ function dateTimeFields(form,event,modal) {
     if (pickerScope) modal.app.keymap.popScope(pickerScope)
     pickerScope = null
     active?.setAttribute('aria-expanded','false')
+    active?.closest('.oc-clock-field')?.classList.remove('oc-expanded')
     menu?.remove()
     active = menu = null
   }
@@ -78,6 +81,7 @@ function dateTimeFields(form,event,modal) {
     if (same) return false
     active = control
     active.setAttribute('aria-expanded','true')
+    active.closest('.oc-clock-field')?.classList.add('oc-expanded')
     menu = el(panel,'div','oc-pop '+cls)
     menu.setAttribute('role',role)
     menu.setAttribute('aria-label',control.getAttribute('aria-label'))

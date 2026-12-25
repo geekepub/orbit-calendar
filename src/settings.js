@@ -12,10 +12,17 @@ class FolderPicker extends FuzzySuggestModal {
     this.setPlaceholder('搜索库内文件夹…')
   }
   getItems() {
-    const paths = this.app.vault.getAllLoadedFiles()
-      .filter(f=>f instanceof TFolder && f.path !== '/' && f.path)
-      .map(f=>f.path).sort((a,b)=>a.localeCompare(b,'zh-CN'))
-    return ['',...paths]
+    // Each open gets a new picker. Filter and sort only once per search.
+    if (!this.folderPaths) {
+      const {vault} = this.app
+      // getAllFolders was introduced in Obsidian 1.6.6.
+      const folders = vault.getAllFolders?.(false) ??
+        vault.getAllLoadedFiles().filter(f=>f instanceof TFolder)
+      const paths = folders.map(f=>f.path).filter(path=>path && path !== '/')
+      const collator = new Intl.Collator('zh-CN')
+      this.folderPaths = ['',...paths.sort(collator.compare)]
+    }
+    return this.folderPaths
   }
   getItemText(path) { return path || rootLabel }
   onChooseItem(path) { this.choose(path) }

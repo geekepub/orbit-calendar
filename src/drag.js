@@ -46,7 +46,7 @@ function label(e) {
     stamp(e.start)+' '+e.from+' – '+stamp(e.end)+' '+e.to
 }
 
-// Attach listeners only while the mouse is down. A click still opens the editor.
+// Suppress clicks after dragging, leaving ordinary clicks for event selection.
 function connectDrag(view, holder, days, blocks, onDrop) {
   const doc = holder.ownerDocument
   const win = doc.defaultView

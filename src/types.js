@@ -2,10 +2,7 @@ const { Notice, setIcon } = require('obsidian')
 const { el, button } = require('./dom')
 const { validType } = require('./calendar')
 
-const palette = [
-  ['蓝色','#2684f5'], ['粉红色','#f34c91'], ['紫色','#9464ed'], ['橙色','#f28b25'],
-  ['绿色','#22b574'], ['青色','#00a6b5'], ['红色','#ed5252'], ['灰色','#8491a6']
-]
+const { palette, nextColor, colorPicker } = require('./colors')
 const presets = ['工作','会议','专注','沟通','出差'].map((name,i) => ({name,color:palette[i][1]}))
 
 function readTypes(data) {
@@ -21,27 +18,60 @@ function readTypes(data) {
   return {types:list,defaultType:list.find(t => t.name === data?.defaultType)?.name || list[0].name}
 }
 
-function typePicker(details,plugin,event) {
+function typePicker(details,plugin,initial) {
   const row = el(details,'div','oc-row oc-type-row')
   el(row,'span','oc-label','类型')
   const choices = el(row,'div','oc-types')
   choices.setAttribute('role','group')
   choices.setAttribute('aria-label','日程类型')
-  for (const {name,color} of plugin.typeList()) {
-    const option = button(choices,'oc-type-choice',name,() => {
-      event.type = name
-      for (const b of choices.children) b.setAttribute('aria-pressed',String(b === option))
-    })
+  const types = plugin.typeList()
+  let selected = initial
+  const select = name => {
+    if (name) selected = name
+    for (const b of choices.querySelectorAll(':scope > button')) b.setAttribute('aria-pressed',String(b.value === name))
+    custom.setAttribute('aria-expanded',String(!name))
+    entry.hidden = !!name
+    if (!name) field.focus()
+  }
+  for (const {name,color} of types) {
+    const option = button(choices,'oc-type-choice',name,() => select(name))
+    option.value = name
     option.style.setProperty('--oc-type',color)
-    option.setAttribute('aria-pressed',String(name === event.type))
     if (name === plugin.config.defaultType) option.title = name+'（默认）'
+  }
+  const custom = button(choices,'oc-type-custom','＋ 自定义',() => select(entry.hidden ? '' : selected))
+  const entry = el(choices,'div','oc-type-entry')
+  const header = el(entry,'div','oc-type-header')
+  const field = el(header,'input','oc-type-input')
+  field.type = 'text'
+  field.maxLength = 32
+  field.placeholder = '新类型名称'
+  field.setAttribute('aria-label',field.placeholder)
+  const color = colorPicker(entry,plugin.app,nextColor(types))
+  select(initial)
+  return {
+    get draftName() { return entry.hidden ? '' : field.value.trim() },
+    get value() { return entry.hidden ? selected : this.draftName },
+    finish() {
+      if (entry.hidden) return
+      const name = this.value
+      if (!validType(name)) {
+        field.focus()
+        throw Error(name ? '类型名称限 32 个字符，不能包含 [ ] < >' : '请输入新类型名称')
+      }
+      if (plugin.typeList().some(t=>t.name === name)) {
+        select(name)
+        return
+      }
+      return {name,color:color.value}
+    }
   }
 }
 
 function editTypeName(view,section,type,row) {
   const {plugin,types} = view
   if (section.querySelector('.oc-type-input')) return
-  const color = type?.color || palette.find(([,c])=>!types.some(x=>x.color === c))?.[1] || palette[types.length % palette.length][1]
+  const color = type?.color || nextColor(types)
   const line = el(section,'div','oc-type-edit')
   if (row) {
     row.hidden = true

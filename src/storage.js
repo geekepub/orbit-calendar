@@ -72,6 +72,7 @@ async function applyLocation(plugin,plan) {
       throw error
     }
     plugin.config = next
+    plugin.history.clear()
   } finally {
     plugin.savingSettings = plugin.moving = false
     await plugin.refresh()
