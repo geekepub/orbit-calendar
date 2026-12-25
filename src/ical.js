@@ -1,4 +1,5 @@
-const { parse, shift } = require('./calendar')
+const { parse, shift, weekStart, validDay, overlapsDates } = require('./calendar')
+const { saveLocal } = require('./export-folder')
 
 // RFC 5545 TEXT values and UTF-8 content-line folding (including the continuation space).
 const escapeText = value => value.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/g,'')
@@ -67,14 +68,33 @@ function carryUids(before,after,overrides={},removedOffset) {
   return result
 }
 
-function toIcs(source,defaultType,now=new Date(),overrides={}) {
+function exportPresets(day) {
+  const monday = weekStart(day), first = day.slice(0,7)+'-01'
+  return {
+    week:{start:monday,end:shift(monday,6)},
+    month:{start:first,end:shift(shift(first,0,1),-1)},
+    all:null
+  }
+}
+
+function eventsInRange(events,range) {
+  if (range == null) return events
+  const {start,end} = range
+  if (!validDay(start) || !validDay(end)) throw Error('请选择有效的开始日期和结束日期。')
+  if (start > end) throw Error('结束日期不能早于开始日期。')
+  return events.filter(e=>overlapsDates(e,start,end))
+}
+
+function toIcs(source,defaultType,now=new Date(),overrides={},range) {
   const {events,issues} = parse(source)
   if (issues.length) throw Error('请先修复日程文件。'+issues[0])
-  if (!events.length) throw Error('未找到可导出的日程。')
+  const selected = eventsInRange(events,range)
+  if (!selected.length) throw Error(range ? '所选日期内没有日程。' : '未找到可导出的日程。')
+  // Resolve identities against the whole file, even when exporting a subset.
   const uids = exportUids(exportKeys(events),overrides)
   const stamp = now.toISOString().replace(/[-:]/g,'').replace(/\.\d{3}Z$/,'Z')
   const lines = ['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Orbit Calendar//Obsidian//ZH','CALSCALE:GREGORIAN']
-  for (const e of events) {
+  for (const e of selected) {
     lines.push('BEGIN:VEVENT','UID:'+uids.get(e)+'@orbit-calendar.local','DTSTAMP:'+stamp)
     if (e.allDay) {
       // Orbit stores an inclusive end date. iCalendar uses the first excluded day.
@@ -91,19 +111,20 @@ function toIcs(source,defaultType,now=new Date(),overrides={}) {
     lines.push('END:VEVENT')
   }
   lines.push('END:VCALENDAR')
-  return {text:lines.map(fold).join('\r\n')+'\r\n',count:events.length}
+  return {text:lines.map(fold).join('\r\n')+'\r\n',count:selected.length}
 }
 
-async function exportCalendar(plugin) {
+async function exportCalendar(plugin,range,folder) {
   const file = await plugin.file(false)
   if (!file) throw Error('未找到 '+plugin.filePath)
   const {vault} = plugin.app
-  const base = file.path.slice(0,-3)
-  const {text,count} = toIcs(await vault.read(file),plugin.config.defaultType,new Date(),plugin.config.icalIds)
+  const {text,count} = toIcs(await vault.read(file),plugin.config.defaultType,new Date(),plugin.config.icalIds,range)
+  const base = file.path.slice(0,-3)+(range ? ' '+range.start+(range.start === range.end ? '' : ' 至 '+range.end) : '')
+  if (folder !== undefined) return {path:await saveLocal(folder,base,text),count}
   let path = base+'.ics'
   for (let n=2; await vault.adapter.exists(path); n++) path = base+' ('+n+').ics'
   await vault.create(path,text)
   return {path,count}
 }
 
-module.exports = { toIcs, exportCalendar, carryUids }
+module.exports = { toIcs, exportCalendar, carryUids, exportPresets, eventsInRange }

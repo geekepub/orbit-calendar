@@ -39,9 +39,11 @@ function blank(day, minute) {
     from: clock(minute), to: clock((minute+60)%1440), allDay: false, type: '', links: [], notes: ''
   }
 }
-function onDay(e, d) {
-  return e.start <= d && (d < e.end || (d === e.end && (e.allDay || e.to !== '00:00')))
+function overlapsDates(e, start, end) {
+  return e.start <= end && (start < e.end || (start === e.end && (e.allDay || e.to !== '00:00')))
 }
+const onDay = (e,d) => overlapsDates(e,d,d)
+const validDay = d => typeof d === 'string' && /^[1-9]\d{3}-\d\d-\d\d$/.test(d) && key(date(d)) === d
 function validType(name) {
   return typeof name === 'string' && name.length > 0 && name.length <= 32 &&
     name === name.trim() && !/[\r\n\[\]<>]/.test(name)
@@ -50,7 +52,7 @@ function validate(e) {
   if (e.type && !validType(e.type)) throw Error('请检查日程类型名称')
   if (!e.title.trim()) throw Error('请输入日程标题')
   for (const d of [e.start,e.end]) {
-    if (!/^[1-9]\d{3}-\d\d-\d\d$/.test(d) || key(date(d)) !== d) throw Error('请检查日期')
+    if (!validDay(d)) throw Error('请检查日期')
   }
   if (!e.allDay && ![e.from,e.to].every(t => /^([01]\d|2[0-3]):[0-5]\d$/.test(t))) throw Error('请检查时间')
   if (e.end < e.start || (!e.allDay && e.end === e.start && e.to <= e.from)) throw Error('结束时间需要晚于开始时间')
@@ -226,7 +228,8 @@ function layout(events, day) {
   const slots = events.map(e => {
     const start = day === e.start ? minutes(e.from) : 0
     const end = day === e.end ? minutes(e.to) : 1440
-    return { e, start, end, bottom: Math.max(end, start+24) }
+    // Reserve one drag step for very short events so they remain clickable.
+    return { e, start, end, bottom: Math.min(1440, Math.max(end, start+15)) }
   }).sort((a,b) => a.start-b.start || b.end-a.end)
   let lanes = [], cluster = []
   const finish = () => cluster.forEach(s => s.count = lanes.length)
@@ -240,4 +243,4 @@ function layout(events, day) {
   finish()
   return slots
 }
-module.exports = { FILE, HEADER, pad, date, today, shift, weekStart, grid, distance, blank, clock, minutes, onDay, validType, validate, serialize, parse, update, reassignType, layout }
+module.exports = { FILE, HEADER, pad, date, today, shift, weekStart, grid, distance, blank, clock, minutes, onDay, overlapsDates, validDay, validType, validate, serialize, parse, update, reassignType, layout }

@@ -1,9 +1,10 @@
-const { Plugin, Notice } = require('obsidian')
+const { Plugin, Notice, Platform } = require('obsidian')
 const { FILE, HEADER, update, reassignType, blank, today } = require('./calendar')
 const { readTypes } = require('./types')
 const { CalendarSettings, modes } = require('./settings')
 const { calendarPath, checkFolder, inspectCalendar } = require('./storage')
 const { exportCalendar, carryUids } = require('./ical')
+const { ExportDialog } = require('./export-dialog')
 const { EventHistory } = require('./history')
 const { Editor } = require('./editor')
 const { CalendarView, TYPE } = require('./view')
@@ -34,7 +35,9 @@ module.exports = class OrbitCalendar extends Plugin {
       else new Editor(this,blank(today())).open()
     }})
     this.addCommand({id:'file', name:'打开日程文件',callback:() => this.openFile()})
+    this.addCommand({id:'export-ics-range',name:'按日期导出日程为 iCalendar (.ics)',callback:()=>this.openExport()})
     this.addCommand({id:'export-ics',name:'导出全部日程为 iCalendar (.ics)',callback:async () => {
+      if (Platform?.isDesktopApp) return this.openExport('all')
       try {
         const {path,count} = await exportCalendar(this)
         new Notice('已导出 '+count+' 条日程到 '+path)
@@ -132,6 +135,7 @@ module.exports = class OrbitCalendar extends Plugin {
     if (!file && create) return vault.create(this.filePath,HEADER)
     return file
   }
+  openExport(mode) { new ExportDialog(this,mode).open() }
   async openFile() {
     this.activeWrites++
     try {

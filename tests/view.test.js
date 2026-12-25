@@ -2,7 +2,7 @@ const test = require('node:test')
 const assert = require('node:assert/strict')
 const { JSDOM } = require('jsdom')
 const { readFileSync } = require('node:fs')
-const { today } = require('../src/calendar')
+const { blank, today, HEADER, update, shift } = require('../src/calendar')
 const flush = () => new Promise(resolve => setImmediate(resolve))
 
 test('bundled plugin creates, links, edits, refreshes and deletes through the UI', async t => {
@@ -15,6 +15,7 @@ test('bundled plugin creates, links, edits, refreshes and deletes through the UI
   const notices = []
   let scope
   const api = {
+    Platform:{isDesktopApp:false},
     Scope: class { register(mods,key,cb) { this[key] = cb } },
     Notice:class { constructor(message) { notices.push(message) } },
     PluginSettingTab: class {},
@@ -74,7 +75,8 @@ test('bundled plugin creates, links, edits, refreshes and deletes through the UI
     workspace:{onLayoutReady:cb=>cb(),requestSaveLayout(){},getActiveViewOfType:()=>leaf}
   }
   const mod = {}
-  new Function('module','require', readFileSync(require.resolve('../main.js'),'utf8'))(mod,()=>api)
+  const modules = {obsidian:api}
+  new Function('module','require', readFileSync(require.resolve('../main.js'),'utf8'))(mod,name=>modules[name])
   const plugin = new mod.exports()
   plugin.app = app
   await plugin.onload()
@@ -116,6 +118,32 @@ test('bundled plugin creates, links, edits, refreshes and deletes through the UI
     press('.oc-col-head.oc-weekend .oc-date-btn')
     assert.ok(q('.oc-col.oc-weekend'))
     await leaf.setState(original)
+  })
+  await t.test('quarter-hour events meet at the hour without sharing a row',async () => {
+    const original = leaf.getState(), events = plugin.events
+    const day = '2026-12-25'
+    plugin.events = [
+      {...blank(day,645),title:'短会',to:'11:00',offset:0},
+      {...blank(day,660),title:'测试',to:'11:45',offset:1}
+    ]
+    try {
+      for (const mode of ['日','周']) {
+        await leaf.setState({day,mode})
+        const [before,after] = doc.querySelectorAll('.oc-block')
+        const hour = parseFloat(q('.oc-timeline').style.getPropertyValue('--oc-hour'))
+        const tick = parseFloat(q('.oc-scale div:nth-child(11)').style.top)
+        assert.equal(parseFloat(before.style.height),hour/4)
+        assert.equal(parseFloat(before.style.top)+parseFloat(before.style.height),tick)
+        assert.equal(parseFloat(after.style.top),tick)
+        for (const block of [before,after]) {
+          assert.equal(block.style.left,'0%')
+          assert.match(block.style.width,/100%/)
+        }
+      }
+    } finally {
+      plugin.events = events
+      await leaf.setState(original)
+    }
   })
   press('.oc-add')
   assert.equal(q('.oc-type-choice[aria-pressed=true]').textContent,'工作')
@@ -775,6 +803,125 @@ test('bundled plugin creates, links, edits, refreshes and deletes through the UI
   await flush()
   assert.equal(stored.defaultType,'沟通')
   assert.equal(text,beforeRename.replace('- 类型：专注','- 类型：沟通'))
+  await t.test('export dialog previews each range and exports all dates even when types are hidden',async ()=>{
+    const previous = text, original = leaf.getState()
+    const exports = new Map(), create = app.vault.create
+    app.vault.adapter = {exists:async path=>exports.has(path)}
+    app.vault.create = async (path,data)=>exports.set(path,data)
+    const day = today(), later = shift(day,45)
+    text = update(update(HEADER,{...blank(day),title:'今天的安排'}),{...blank(later),title:'之后的安排'})
+    await plugin.refresh()
+    try {
+      press('[aria-label=隐藏全部类型]')
+      press('.oc-export')
+      const submit = '.oc-export-panel .mod-cta'
+      const count = () => q('.oc-export-summary strong')?.textContent
+      assert.equal(q('[data-range=week]').getAttribute('aria-pressed'),'true')
+      assert.equal(count(),'1 条日程')
+      press('[data-range=month]')
+      assert.equal(count(),'1 条日程')
+      press('[data-range=custom]')
+      const [start,end] = doc.querySelectorAll('.oc-export-dates input')
+      const enter = (input,value)=>{
+        input.value = value
+        input.dispatchEvent(new dom.window.Event('input',{bubbles:true}))
+      }
+      enter(start,later)
+      assert.ok(q(submit).disabled)
+      assert.match(q('.oc-export-panel .oc-error').textContent,/早于/)
+      enter(end,later)
+      assert.equal(count(),'1 条日程')
+      press(submit)
+      await flush()
+      assert.equal(q('.oc-export-panel'),null)
+      const one = exports.get('Calendar '+later+'.ics')
+      assert.match(one,/SUMMARY:之后的安排/)
+      assert.doesNotMatch(one,/SUMMARY:今天的安排/)
+      commands['export-ics-range']()
+      press('[data-range=custom]')
+      enter(q('.oc-export-dates input'),'')
+      assert.ok(q(submit).disabled)
+      press('[data-range=all]')
+      assert.equal(q('[data-range=all]').textContent,'所有日程')
+      assert.ok(q('.oc-export-dates').hidden)
+      assert.equal(count(),'2 条日程')
+      press(submit)
+      await flush()
+      assert.equal(exports.get('Calendar.ics').match(/BEGIN:VEVENT/g).length,2)
+      await commands['export-ics']()
+      assert.equal(exports.get('Calendar (2).ics').match(/BEGIN:VEVENT/g).length,2)
+      assert.equal(exports.size,3)
+    } finally {
+      app.vault.create = create
+      delete app.vault.adapter
+      text = previous
+      await plugin.refresh()
+      await leaf.setState(original)
+    }
+  })
+  await t.test('desktop folder selection supports redirected Windows Downloads, cancel, retry and all dates',async ()=>{
+    const downloads = 'D:\\用户\\下载目录', other = 'E:\\旅行 计划'
+    const files = new Map(), calls = []
+    let selection, denied = false
+    api.Platform.isDesktopApp = true
+    modules.path = require('node:path').win32
+    modules.fs = {promises:{async writeFile(path,data,options) {
+      assert.equal(options.flag,'wx')
+      if (denied) throw Object.assign(Error(),{code:'EACCES'})
+      files.set(path,data)
+    }}}
+    dom.window.electron = {remote:{
+      app:{getPath:name=>name === 'downloads' ? downloads : ''},
+      getCurrentWindow:()=>dom.window,
+      dialog:{async showOpenDialog(parent,options) {
+        assert.equal(parent,dom.window)
+        calls.push(options)
+        return {canceled:!selection,filePaths:selection ? [selection] : []}
+      }}
+    }}
+    try {
+      const submit = '.oc-export-panel .mod-cta'
+      const folder = () => q('.oc-export-path').textContent
+      await commands['export-ics']()
+      assert.equal(q('[data-range=all]').getAttribute('aria-pressed'),'true')
+      assert.equal(folder(),downloads)
+      assert.equal(files.size,0)
+      press('.oc-export-choose')
+      await flush()
+      assert.equal(calls[0].defaultPath,downloads)
+      assert.ok(calls[0].properties.includes('openDirectory'))
+      assert.equal(folder(),downloads)
+      assert.equal(files.size,0)
+      selection = other
+      press('.oc-export-choose')
+      await flush()
+      assert.equal(folder(),other)
+      press('[data-range=month]')
+      press('[data-range=all]')
+      denied = true
+      press(submit)
+      await flush()
+      assert.match(q('.oc-export-panel .oc-error').textContent,/权限/)
+      assert.equal(files.size,0)
+      assert.equal(q('.oc-export-choose').disabled,false)
+      denied = false
+      press(submit)
+      await flush()
+      assert.match(files.get(other+'\\Calendar.ics'),/BEGIN:VCALENDAR/)
+      press('.oc-export')
+      assert.equal(folder(),downloads)
+      press('[data-range=all]')
+      press(submit)
+      await flush()
+      assert.equal(files.size,2)
+      assert.match(files.get(downloads+'\\Calendar.ics'),/BEGIN:VEVENT/)
+    } finally {
+      api.Platform.isDesktopApp = false
+      delete dom.window.electron
+      delete modules.fs
+      delete modules.path
+    }
+  })
   const backup = structuredClone(stored)
   text += '<!-- orbit-calendar:broken -->'
   openMenu('沟通')

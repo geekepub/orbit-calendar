@@ -52,9 +52,19 @@ Design review
 
 Times use the local 24-hour clock. For an all-day event, use dates without times. The end date is included.
 
+## Day and week views
+
+A 15-minute event takes up a quarter of an hour on the timeline. Events that meet on the hour stack vertically and use the full column width when no other events overlap.
+
 ## Privacy and export
 
-Orbit Calendar works locally without an account or network connection. The note picker caches Markdown paths in memory for search. It does not read note contents to build that list. The folder picker lists folders, filtering the full file list on older versions of Obsidian. Run **导出全部日程为 iCalendar (.ics)** to save a snapshot beside the Markdown file. The export includes hidden events, remarks, and linked note names. Review it before sharing. Later edits require a new export.
+Orbit Calendar works locally without an account or network connection. The note picker caches Markdown paths in memory for search. It does not read note contents to build that list. The folder picker lists folders, filtering the full file list on older versions of Obsidian.
+
+Click the download icon in the calendar toolbar to preview the event count and export an iCalendar (.ics) file. Choose the current week (Monday through Sunday), the current month, a custom range including both dates, or all events. Events that overlap the range retain their full duration.
+
+On macOS and Windows, each export defaults to your system Downloads folder. Click **选择文件夹…** to choose a different folder for this export. The **导出全部日程为 iCalendar (.ics)** command opens the dialog with all events selected on desktop. Mobile exports stay beside the schedule file. Existing files are preserved by adding a number to the new filename.
+
+The export includes hidden events, remarks, and linked note names. Review it before sharing. Later edits require a new export.
 
 ## Build and test
 

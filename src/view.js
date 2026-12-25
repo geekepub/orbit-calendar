@@ -209,6 +209,7 @@ class CalendarView extends ItemView {
     button(nav,'oc-now','今天',() => this.change(today()))
     button(nav,'oc-icon','',() => this.step(1),'下一'+this.mode,'chevron-right')
     button(bar,'oc-icon oc-file','',() => this.plugin.openFile(),'打开 '+this.plugin.filePath,'file-text')
+    button(bar,'oc-icon oc-export','',() => this.plugin.openExport(),'导出日程','download')
     button(bar,'oc-icon oc-add','',() => this.edit(blank(this.day)),'新建日程','plus')
     if (this.plugin.warning || !this.plugin.events.length) {
       const status = el(app,'div','oc-file-status')
@@ -456,8 +457,10 @@ class CalendarView extends ItemView {
         if (s.e.end === d || (s.e.to === '00:00' && shift(d,1) === s.e.end)) {
           el(b,'span','oc-edge oc-end').dataset.edge = 'end'
         }
+        const height = (s.bottom-s.start)*HOUR/60
+        if (height < 26) b.classList.add('oc-compact')
         Object.assign(b.style,{
-          top:s.start*HOUR/60+'px',height:Math.min(1440-s.start, s.bottom-s.start)*HOUR/60+'px',
+          top:s.start*HOUR/60+'px',height:height+'px',
           left:(s.lane*100/s.count)+'%',width:'calc('+100/s.count+'% - 2px)'
         })
       }

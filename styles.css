@@ -111,8 +111,11 @@
 .oc-scale div { position:absolute; right:7px; transform:translateY(-50%) }
 .oc-col { background-image:repeating-linear-gradient(to bottom,transparent 0 calc(var(--oc-hour) - 1px),var(--oc-border) calc(var(--oc-hour) - 1px) var(--oc-hour)) }
 .oc-col button.oc-block {
-  position:absolute; border-bottom:1px solid var(--background-primary); min-height:0;
+  position:absolute; box-sizing:border-box; border-bottom:1px solid var(--background-primary); min-height:0;
   container:event-block / size; grid-auto-rows:max-content;
+}
+.oc-col button.oc-block.oc-compact {
+  padding-block:0; align-content:center; line-height:14px;
 }
 @container event-block (max-height:32px) {
   .oc-block .oc-time { display:none }
@@ -124,6 +127,33 @@
 .oc-line::before { content:""; border-radius:50%; position:absolute; width:7px; height:7px; left:-3px; top:-3px; background:inherit }
 .modal.oc-modal { max-width:min(470px,95vw); padding:22px 24px; border-radius:16px; overflow:auto }
 .oc-modal .modal-title { font-size:15px }
+.oc-export-choices {
+  display:grid; grid-template-columns:1fr 1fr 1.2fr 1.4fr; padding:3px; border-radius:9px;
+  background:var(--background-secondary); margin:6px 0 16px;
+}
+.oc-export-choices button {
+  min-width:0; padding:4px; height:32px; font-size:13px; color:var(--text-muted);
+  border-radius:7px; background:transparent; box-shadow:none;
+}
+.oc-export-choices button[aria-pressed=true] {
+  color:var(--text-normal); background:var(--background-primary); box-shadow:0 1px 4px #0002; font-weight:600;
+}
+.oc-export-dates:not([hidden]) { display:flex; flex-wrap:wrap; gap:12px; margin-bottom:14px }
+.oc-export-dates label { flex:1 1 150px; min-width:0; font-size:13px }
+.oc-export-dates input[type=date] { display:block; width:100%; margin-top:6px; height:34px; font:inherit }
+.oc-export-summary {
+  display:flex; justify-content:space-between; flex-wrap:wrap; gap:6px; font-size:14px;
+  font-variant-numeric:tabular-nums;
+}
+.oc-export-note { margin-top:9px; line-height:1.6; color:var(--text-muted); font-size:13px }
+.oc-export-location {
+  display:flex; flex-wrap:wrap; gap:12px; align-items:center; padding-top:15px; margin-top:15px;
+  border-top:1px solid var(--background-modifier-border); font-size:13px;
+}
+.oc-export-details { flex:1 1 160px; min-width:0 }
+.oc-export-path { margin-top:4px; color:var(--text-muted); overflow-wrap:anywhere; user-select:text }
+.oc-export-choose { flex:none }
+.oc-export-panel .oc-actions { justify-content:flex-end }
 .oc-form input.oc-title { width:100%; padding:0; font-size:22px; height:46px; font-weight:600; background:none; box-shadow:none; border:0 }
 .oc-form .oc-details {
   padding:0 14px; margin-top:12px; border:1px solid var(--oc-border); border-radius:13px;
