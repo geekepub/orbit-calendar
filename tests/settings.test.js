@@ -20,7 +20,7 @@ async function setup(t,initial) {
   class TFolder { constructor(path){ this.path = path } }
   for (const path of ['/','笔记',folder]) files.set(path,new TFolder(path))
   const add = (path,data)=>files.set(path,{path,data,extension:'md'})
-  const ctx = {stored:initial,files,add,q,doc}
+  const ctx = {stored:initial,files,add,q,doc,TFolder}
   const vault = {
     getAbstractFileByPath:path=>files.get(path),
     getAllLoadedFiles:()=>[...files.values()],
@@ -191,6 +191,57 @@ test('missing folder blocks writes until the location is corrected',async t=>{
   assert.equal(s.plugin.warning,'')
 })
 
+test('undo and redo restore event text and export identities across edits, moves and deletion',async t=>{
+  const {plugin,files} = await setup(t)
+  const restore = redo=>plugin.history.restore(plugin,redo)
+  const read = ()=>files.get(source).data
+  await plugin.commit(sample)
+  await plugin.commit({...plugin.events[0],title:'项目周会',from:'08:30'})
+  const edited = read(), ids = plugin.config.icalIds
+  assert.ok(Object.keys(ids).length)
+  await plugin.commit(plugin.events[0],true)
+  assert.equal(read(),HEADER)
+  await restore(false)
+  assert.equal(read(),edited)
+  assert.deepEqual(plugin.config.icalIds,ids)
+  await restore(false)
+  assert.equal(read(),body)
+  assert.deepEqual(plugin.config.icalIds,{})
+  await restore(false)
+  assert.equal(read(),HEADER)
+  assert.equal(await restore(false),false)
+  await restore(true)
+  await restore(true)
+  assert.equal(read(),edited)
+  assert.deepEqual(plugin.config.icalIds,ids)
+  await plugin.commit({...sample,title:'另一条日程'})
+  assert.equal(await restore(true),false)
+  assert.equal(plugin.events.length,2)
+})
+
+test('undo guards against changes in the file and rolls back failed identity writes',async t=>{
+  const {plugin,files,add} = await setup(t)
+  const undo = ()=>plugin.history.restore(plugin,false)
+  const crlf = body.replace(/\n/g,'\r\n')
+  add(source,crlf)
+  await plugin.refresh()
+  await plugin.commit({...plugin.events[0],title:'改名'})
+  const file = files.get(source)
+  const after = file.data, save = plugin.saveData
+  plugin.saveData = async()=>{ throw Error('设置写入失败') }
+  await assert.rejects(undo(),/设置写入失败/)
+  assert.equal(file.data,after)
+  plugin.saveData = save
+  await undo()
+  assert.equal(file.data,crlf)
+  await plugin.commit(sample)
+  const external = file.data+'\r\n外部更新'
+  file.data = external
+  await assert.rejects(undo(),/其他位置修改/)
+  assert.equal(file.data,external)
+  assert.equal(await undo(),false)
+})
+
 test('a slash folder preference resolves to the same vault-relative file',async t=>{
   const s = await setup(t,{folder:'/'})
   assert.equal(s.q('.oc-storage-path').textContent,'/')
@@ -264,4 +315,33 @@ test('legacy preferences retain only the current path, with no switch or return 
   assert.match(s.plugin.warning,/未识别/)
   await assert.rejects(s.plugin.commit(sample),/未识别/)
   assert.equal(s.files.get(path).data,'普通笔记')
+})
+
+test('folder picker uses the folder-only API once per open when available',async t=>{
+  const s = await setup(t)
+  const {vault} = s.plugin.app
+  let calls = 0
+  vault.getAllLoadedFiles = () => assert.fail('unnecessary full vault scan')
+  vault.getAllFolders = includeRoot => {
+    assert.equal(includeRoot,false)
+    calls++
+    return [...s.files.values()].filter(f=>f instanceof s.TFolder && f.path !== '/')
+  }
+  s.q('.oc-storage-choose').click()
+  assert.deepEqual(s.picker.getItems(),['','笔记',folder])
+  assert.equal(s.picker.getItems(),s.picker.getItems())
+  assert.equal(calls,1)
+  s.files.set('项目',new s.TFolder('项目'))
+  s.q('.oc-storage-choose').click()
+  assert.ok(s.picker.getItems().includes('项目'))
+  assert.equal(calls,2)
+})
+
+test('note cache excludes the currently configured schedule after a path change',async t=>{
+  const s = await setup(t)
+  s.add(source,body)
+  s.add(destination,body)
+  assert.deepEqual(s.plugin.noteSuggestions(),[{path:destination,link:folder+'/Calendar'}])
+  s.plugin.config.folder = folder
+  assert.deepEqual(s.plugin.noteSuggestions(),[{path:source,link:'Calendar'}])
 })
